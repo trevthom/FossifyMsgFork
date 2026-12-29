@@ -21,6 +21,7 @@ import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.messages.R
 import org.fossify.messages.activities.ThreadActivity
 import org.fossify.messages.extensions.config
+import org.fossify.messages.extensions.getThreadAddresses
 import org.fossify.messages.extensions.shortcutHelper
 import org.fossify.messages.messaging.isShortCodeWithLetters
 import org.fossify.messages.receivers.DeleteSmsReceiver
@@ -46,11 +47,8 @@ class NotificationHelper(private val context: Context) {
         sender: String?,
         alertOnlyOnce: Boolean = false
     ) {
-        val hasCustomNotifications =
-            context.config.customNotifications.contains(threadId.toString())
-        val notificationChannelId =
-            if (hasCustomNotifications) threadId.toString() else NOTIFICATION_CHANNEL_ID
-        if (!hasCustomNotifications) {
+        val notificationChannelId = getNotificationChannelId(threadId)
+        if (notificationChannelId == NOTIFICATION_CHANNEL_ID) {
             createChannel(notificationChannelId, context.getString(R.string.channel_received_sms))
         }
 
@@ -190,11 +188,8 @@ class NotificationHelper(private val context: Context) {
 
     @SuppressLint("NewApi")
     fun showSendingFailedNotification(recipientName: String, threadId: Long) {
-        val hasCustomNotifications =
-            context.config.customNotifications.contains(threadId.toString())
-        val notificationChannelId =
-            if (hasCustomNotifications) threadId.toString() else NOTIFICATION_CHANNEL_ID
-        if (!hasCustomNotifications) {
+        val notificationChannelId = getNotificationChannelId(threadId)
+        if (notificationChannelId == NOTIFICATION_CHANNEL_ID) {
             createChannel(notificationChannelId, context.getString(R.string.message_not_sent_short))
         }
 
@@ -227,6 +222,23 @@ class NotificationHelper(private val context: Context) {
             .setChannelId(notificationChannelId)
 
         notificationManager.notify(notificationId, builder.build())
+    }
+
+    private fun getNotificationChannelId(threadId: Long): String {
+        if (context.config.customNotifications.contains(threadId.toString())) {
+            return threadId.toString()
+        }
+
+        val addresses = context.getThreadAddresses(threadId)
+        val group = context.config.findGroupByMemberNumbers(addresses)
+        if (group != null && group.customNotifications) {
+            val channelId = groupNotificationChannelId(group.id)
+            if (context.notificationManager.getNotificationChannel(channelId) == null) {
+                context.createGroupNotificationChannel(group.id, group.name)
+            }
+            return channelId
+        }
+        return NOTIFICATION_CHANNEL_ID
     }
 
     private fun createChannel(id: String, name: String) {

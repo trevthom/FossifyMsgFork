@@ -44,8 +44,12 @@ class ContactGroupsAdapter(
             val textColor = activity.getProperTextColor()
             binding.groupItemName.text = group.name
             binding.groupItemMembers.text = group.members.joinToString(", ") { it.name }
-            binding.groupItemImage.setImageDrawable(
-                SimpleContactsHelper(activity).getColoredGroupIcon(group.name)
+            val contactsHelper = SimpleContactsHelper(activity)
+            contactsHelper.loadContactImage(
+                path = group.photoUri,
+                imageView = binding.groupItemImage,
+                placeholderName = group.name,
+                placeholderImage = contactsHelper.getColoredGroupIcon(group.name)
             )
             binding.groupItemName.setTextColor(textColor)
             binding.groupItemMembers.setTextColor(textColor.adjustAlpha(0.7f))

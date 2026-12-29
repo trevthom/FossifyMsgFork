@@ -20,7 +20,9 @@ import android.provider.Telephony.Sms.STATUS_NONE
 import android.telephony.SmsManager
 import android.telephony.SmsMessage
 import android.telephony.SubscriptionInfo
+import android.text.Editable
 import android.text.TextUtils
+import android.text.TextWatcher
 import android.text.format.DateUtils
 import android.text.format.DateUtils.FORMAT_NO_YEAR
 import android.text.format.DateUtils.FORMAT_SHOW_DATE
@@ -60,6 +62,8 @@ import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.copyToClipboard
 import org.fossify.commons.extensions.darkenColor
 import org.fossify.commons.extensions.formatDate
+import org.fossify.commons.extensions.formatDateOrTime
+import org.fossify.commons.extensions.getAlertDialogBuilder
 import org.fossify.commons.extensions.getBottomNavigationBackgroundColor
 import org.fossify.commons.extensions.getContrastColor
 import org.fossify.commons.extensions.getFilenameFromPath
@@ -81,6 +85,7 @@ import org.fossify.commons.extensions.notificationManager
 import org.fossify.commons.extensions.onTextChangeListener
 import org.fossify.commons.extensions.openRequestExactAlarmSettings
 import org.fossify.commons.extensions.realScreenSize
+import org.fossify.commons.extensions.setupDialogStuff
 import org.fossify.commons.extensions.showErrorToast
 import org.fossify.commons.extensions.showKeyboard
 import org.fossify.commons.extensions.toast
@@ -104,8 +109,10 @@ import org.fossify.messages.BuildConfig
 import org.fossify.messages.R
 import org.fossify.messages.adapters.AttachmentsAdapter
 import org.fossify.messages.adapters.AutoCompleteTextViewAdapter
+import org.fossify.messages.adapters.SearchResultsAdapter
 import org.fossify.messages.adapters.ThreadAdapter
 import org.fossify.messages.databinding.ActivityThreadBinding
+import org.fossify.messages.databinding.DialogSearchThreadBinding
 import org.fossify.messages.databinding.ItemSelectedContactBinding
 import org.fossify.messages.dialogs.GroupMessageSendDialog
 import org.fossify.messages.dialogs.InvalidNumberDialog
@@ -141,6 +148,7 @@ import org.fossify.messages.extensions.messagesDB
 import org.fossify.messages.extensions.onScroll
 import org.fossify.messages.extensions.removeDiacriticsIfNeeded
 import org.fossify.messages.extensions.saveSmsDraft
+import org.fossify.messages.extensions.searchThreadMessages
 import org.fossify.messages.extensions.shouldUnarchive
 import org.fossify.messages.extensions.showWithAnimation
 import org.fossify.messages.extensions.subscriptionManagerCompat
@@ -166,6 +174,7 @@ import org.fossify.messages.helpers.PICK_SAVE_DIR_INTENT
 import org.fossify.messages.helpers.PICK_SAVE_FILE_INTENT
 import org.fossify.messages.helpers.PICK_VIDEO_INTENT
 import org.fossify.messages.helpers.SEARCHED_MESSAGE_ID
+import org.fossify.messages.helpers.SEARCHED_MESSAGE_IS_MMS
 import org.fossify.messages.helpers.THREAD_ATTACHMENT_URI
 import org.fossify.messages.helpers.THREAD_ATTACHMENT_URIS
 import org.fossify.messages.helpers.THREAD_ID
@@ -186,6 +195,7 @@ import org.fossify.messages.models.ContactGroupMember
 import org.fossify.messages.models.Conversation
 import org.fossify.messages.models.Events
 import org.fossify.messages.models.Message
+import org.fossify.messages.models.SearchResult
 import org.fossify.messages.models.MessageAttachment
 import org.fossify.messages.models.SIMCard
 import org.fossify.messages.models.ThreadItem
@@ -371,6 +381,7 @@ class ThreadActivity : SimpleActivity() {
                 participants.size == 1 && !isSpecialNumber()
             findItem(R.id.manage_people).isVisible = !isSpecialNumber()
             findItem(R.id.mark_as_unread).isVisible = threadItems.isNotEmpty()
+            findItem(R.id.search_thread).isVisible = threadItems.isNotEmpty()
 
             // allow saving number in cases when we don't have it stored yet
             findItem(R.id.add_number_to_contact).isVisible =
@@ -395,6 +406,7 @@ class ThreadActivity : SimpleActivity() {
             R.id.unarchive -> unarchiveConversation()
             R.id.add_conversation_group -> addGroupFromConversation()
             R.id.conversation_details -> launchConversationDetails(threadId)
+            R.id.search_thread -> showSearchDialog()
             R.id.add_number_to_contact -> addNumberToContact()
             R.id.copy_number -> copyNumberToClipboard()
             R.id.dial_number -> dialNumber()
@@ -717,9 +729,102 @@ class ThreadActivity : SimpleActivity() {
         }
     }
 
-    private fun jumpToMessage(messageId: Long) {
-        if (messages.any { it.id == messageId }) {
-            val index = threadItems.indexOfFirst { (it as? Message)?.id == messageId }
+    private fun showSearchDialog() {
+        val dialogBinding = DialogSearchThreadBinding.inflate(layoutInflater)
+        getAlertDialogBuilder()
+            .setNegativeButton(R.string.close, null)
+            .apply {
+                setupDialogStuff(
+                    view = dialogBinding.root,
+                    dialog = this,
+                    titleId = R.string.search_in_conversation
+                ) { alertDialog ->
+                    var adapter: SearchResultsAdapter? = null
+                    var searchGeneration = 0
+
+                    fun updatePlaceholder(text: String) {
+                        dialogBinding.threadSearchPlaceholder.text = text
+                        dialogBinding.threadSearchPlaceholder.beVisibleIf(text.isNotEmpty())
+                    }
+
+                    updatePlaceholder(getString(R.string.search_messages_placeholder))
+                    dialogBinding.threadSearchInput.addTextChangedListener(object : TextWatcher {
+                        override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                        override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                        override fun afterTextChanged(s: Editable?) {
+                            val query = s?.toString()?.trim().orEmpty()
+                            searchGeneration++
+                            val generation = searchGeneration
+                            if (query.isEmpty()) {
+                                adapter?.updateItems(arrayListOf<SearchResult>(), "")
+                                updatePlaceholder(getString(R.string.search_messages_placeholder))
+                                return
+                            }
+                            ensureBackgroundThread {
+                                val matches = searchThreadMessages(threadId, query)
+                                runOnUiThread {
+                                    if (generation != searchGeneration || isFinishing || isDestroyed) {
+                                        return@runOnUiThread
+                                    }
+                                    val results = ArrayList<SearchResult>()
+                                    matches.forEach { match ->
+                                        val date = (match.date * 1000L).formatDateOrTime(
+                                            context = this@ThreadActivity,
+                                            hideTimeOnOtherDays = true,
+                                            showCurrentYear = true
+                                        )
+                                        results.add(
+                                            SearchResult(
+                                                messageId = match.messageId,
+                                                title = match.senderName,
+                                                snippet = match.body.replace('\n', ' '),
+                                                date = date,
+                                                threadId = threadId,
+                                                photoUri = match.photoUri,
+                                                isMms = match.isMms
+                                            )
+                                        )
+                                    }
+                                    val currentAdapter = adapter
+                                    if (currentAdapter == null) {
+                                        adapter = SearchResultsAdapter(
+                                            this@ThreadActivity,
+                                            results,
+                                            dialogBinding.threadSearchResults,
+                                            query
+                                        ) { item ->
+                                            alertDialog.dismiss()
+                                            hideKeyboard()
+                                            val result = item as SearchResult
+                                            jumpToMessage(result.messageId, result.isMms)
+                                        }.also {
+                                            dialogBinding.threadSearchResults.adapter = it
+                                        }
+                                    } else {
+                                        currentAdapter.updateItems(results, query)
+                                    }
+                                    updatePlaceholder(
+                                        if (results.isEmpty()) getString(R.string.no_matching_messages) else ""
+                                    )
+                                }
+                            }
+                        }
+                    })
+                    dialogBinding.threadSearchInput.requestFocus()
+                    showKeyboard(dialogBinding.threadSearchInput)
+                }
+            }
+    }
+
+    private fun jumpToMessage(messageId: Long, isMms: Boolean? = null) {
+        fun isTarget(message: Message): Boolean {
+            return message.id == messageId && (isMms == null || message.isMMS == isMms)
+        }
+
+        if (messages.any { isTarget(it) }) {
+            val index = threadItems.indexOfFirst {
+                (it as? Message)?.let { message -> isTarget(message) } == true
+            }
             if (index != -1) binding.threadMessagesList.smoothScrollToPosition(index)
             return
         }
@@ -738,7 +843,7 @@ class ThreadActivity : SimpleActivity() {
                 if (fetchOlderMessages(cutoff).isEmpty() || loops >= 1000) break
                 val messageSnapshot = messages.toSortedMessages()
                 cutoff = messageSnapshot.first().date
-                found = messageSnapshot.any { it.id == messageId }
+                found = messageSnapshot.any { isTarget(it) }
                 loops++
             }
 
@@ -746,7 +851,9 @@ class ThreadActivity : SimpleActivity() {
             runOnUiThread {
                 threadItems = latestThreadItems
                 loadingOlderMessages = false
-                val index = latestThreadItems.indexOfFirst { (it as? Message)?.id == messageId }
+                val index = latestThreadItems.indexOfFirst {
+                    (it as? Message)?.let { message -> isTarget(message) } == true
+                }
                 getOrCreateThreadAdapter().updateMessages(
                     newMessages = latestThreadItems, scrollPosition = index, smoothScroll = true
                 )
@@ -801,9 +908,11 @@ class ThreadActivity : SimpleActivity() {
                 setupCachedMessages {
                     setupThread {
                         val searchedMessageId = intent.getLongExtra(SEARCHED_MESSAGE_ID, -1L)
+                        val searchedIsMms = intent.getBooleanExtra(SEARCHED_MESSAGE_IS_MMS, false)
                         intent.removeExtra(SEARCHED_MESSAGE_ID)
+                        intent.removeExtra(SEARCHED_MESSAGE_IS_MMS)
                         if (searchedMessageId != -1L) {
-                            jumpToMessage(searchedMessageId)
+                            jumpToMessage(searchedMessageId, searchedIsMms)
                         }
                     }
                     setupScrollListener()

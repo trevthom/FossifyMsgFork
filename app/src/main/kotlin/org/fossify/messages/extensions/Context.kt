@@ -75,6 +75,7 @@ import org.fossify.messages.models.Draft
 import org.fossify.messages.models.Message
 import org.fossify.messages.models.MessageAttachment
 import org.fossify.messages.models.NamePhoto
+import org.fossify.messages.models.ThreadSearchMatch
 import org.fossify.messages.models.findGroupForNumbers
 import org.xmlpull.v1.XmlPullParserException
 import java.io.FileNotFoundException
@@ -421,11 +422,13 @@ fun Context.getConversations(
 
             val names = getThreadContactNames(phoneNumbers, privateContacts)
             val defaultTitle = TextUtils.join(", ", names.toTypedArray())
-            val title = contactGroups.findGroupForNumbers(phoneNumbers)?.name ?: defaultTitle
-            val photoUri =
-                if (phoneNumbers.size == 1) simpleContactHelper.getPhotoUriFromPhoneNumber(
-                    phoneNumbers.first()
-                ) else ""
+            val group = contactGroups.findGroupForNumbers(phoneNumbers)
+            val title = group?.name ?: defaultTitle
+            val photoUri = if (phoneNumbers.size == 1) {
+                simpleContactHelper.getPhotoUriFromPhoneNumber(phoneNumbers.first())
+            } else {
+                group?.photoUri.orEmpty()
+            }
             val isGroupConversation = phoneNumbers.size > 1
             val read = cursor.getIntValue(Threads.READ) == 1
             val archived =
@@ -691,6 +694,88 @@ fun Context.getThreadPhoneNumbers(recipientIds: List<Int>): ArrayList<String> {
         numbers.add(getPhoneNumberFromAddressId(it))
     }
     return numbers
+}
+
+fun Context.getThreadAddresses(threadId: Long): List<String> {
+    return getThreadPhoneNumbers(getThreadRecipientIds(threadId))
+}
+
+fun Context.searchThreadMessages(threadId: Long, query: String): ArrayList<ThreadSearchMatch> {
+    val matches = ArrayList<ThreadSearchMatch>()
+    if (query.isEmpty()) {
+        return matches
+    }
+
+    val smsProjection = arrayOf(Sms._ID, Sms.BODY, Sms.DATE, Sms.TYPE, Sms.ADDRESS)
+    queryCursor(
+        uri = Sms.CONTENT_URI,
+        projection = smsProjection,
+        selection = "${Sms.THREAD_ID} = ?",
+        selectionArgs = arrayOf(threadId.toString()),
+        sortOrder = "${Sms.DATE} DESC",
+        showErrors = false
+    ) { cursor ->
+        val body = cursor.getStringValue(Sms.BODY) ?: return@queryCursor
+        if (!body.contains(query, ignoreCase = true)) {
+            return@queryCursor
+        }
+        val type = cursor.getIntValue(Sms.TYPE)
+        val isOutgoing = type != Sms.MESSAGE_TYPE_INBOX
+        val address = if (isOutgoing) "" else cursor.getStringValue(Sms.ADDRESS).orEmpty()
+        val namePhoto = if (isOutgoing) null else getNameAndPhotoFromPhoneNumber(address)
+        matches.add(
+            ThreadSearchMatch(
+                messageId = cursor.getLongValue(Sms._ID),
+                isMms = false,
+                body = body,
+                date = (cursor.getLongValue(Sms.DATE) / 1000).toInt(),
+                senderName = if (isOutgoing) getString(R.string.me) else namePhoto?.name ?: address,
+                photoUri = namePhoto?.photoUri.orEmpty()
+            )
+        )
+    }
+
+    val mmsProjection = arrayOf(Mms._ID, Mms.DATE, Mms.MESSAGE_BOX)
+    queryCursor(
+        uri = Mms.CONTENT_URI,
+        projection = mmsProjection,
+        selection = "${Mms.THREAD_ID} = ?",
+        selectionArgs = arrayOf(threadId.toString()),
+        sortOrder = "${Mms.DATE} DESC",
+        showErrors = false
+    ) { cursor ->
+        val mmsId = cursor.getLongValue(Mms._ID)
+        val body = try {
+            getMmsAttachment(mmsId).text
+        } catch (e: Exception) {
+            ""
+        }
+        if (!body.contains(query, ignoreCase = true)) {
+            return@queryCursor
+        }
+        val type = cursor.getIntValue(Mms.MESSAGE_BOX)
+        val isOutgoing = type == Mms.MESSAGE_BOX_SENT ||
+            type == Mms.MESSAGE_BOX_OUTBOX ||
+            type == Mms.MESSAGE_BOX_FAILED
+        val address = if (isOutgoing) "" else getMMSSender(mmsId)
+        val namePhoto = if (isOutgoing) null else getNameAndPhotoFromPhoneNumber(address)
+        matches.add(
+            ThreadSearchMatch(
+                messageId = mmsId,
+                isMms = true,
+                body = body,
+                date = cursor.getLongValue(Mms.DATE).toInt(),
+                senderName = if (isOutgoing) getString(R.string.me) else namePhoto?.name ?: address,
+                photoUri = namePhoto?.photoUri.orEmpty()
+            )
+        )
+    }
+
+    return ArrayList(
+        matches
+            .sortedWith(compareByDescending<ThreadSearchMatch> { it.date }.thenByDescending { it.messageId })
+            .take(200)
+    )
 }
 
 fun Context.getThreadContactNames(
@@ -1252,13 +1337,22 @@ fun Context.updateGroupConversationTitles() {
         if (numbers.isEmpty()) {
             return@forEach
         }
-        val newTitle = getConversationTitleForNumbers(numbers, groups, privateContacts)
+        val group = groups.findGroupForNumbers(numbers)
+        val newTitle = group?.name ?: TextUtils.join(
+            ", ",
+            getThreadContactNames(numbers, privateContacts).toTypedArray()
+        )
         if (newTitle.isBlank()) {
             return@forEach
         }
-        if (conversation.title != newTitle || conversation.usesCustomTitle) {
+        val newPhotoUri = group?.photoUri.orEmpty()
+        if (conversation.title != newTitle ||
+            conversation.photoUri != newPhotoUri ||
+            conversation.usesCustomTitle
+        ) {
             val updatedConversation = conversation.copy(
                 title = newTitle,
+                photoUri = newPhotoUri,
                 usesCustomTitle = false
             )
             conversationsDB.insertOrUpdate(updatedConversation)
@@ -1285,7 +1379,7 @@ fun Context.createTemporaryThread(
     val photoUri = if (addresses.size == 1) {
         simpleContactHelper.getPhotoUriFromPhoneNumber(addresses.first())
     } else {
-        ""
+        config.findGroupByMemberNumbers(addresses)?.photoUri.orEmpty()
     }
 
     val title = message.participants.getConversationTitle(config)

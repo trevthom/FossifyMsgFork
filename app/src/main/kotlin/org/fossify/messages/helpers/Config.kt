@@ -131,7 +131,11 @@ class Config(context: Context) : BaseConfig(context) {
             val groupsJson = prefs.getString(CONTACT_GROUPS, null) ?: return emptyList()
             return try {
                 val type = object : TypeToken<List<ContactGroup>>() {}.type
-                Gson().fromJson<List<ContactGroup>>(groupsJson, type) ?: emptyList()
+                val groups = Gson().fromJson<List<ContactGroup>>(groupsJson, type) ?: emptyList()
+                groups.map { group ->
+                    val photoUri: String? = group.photoUri
+                    if (photoUri == null) group.copy(photoUri = "") else group
+                }
             } catch (e: Exception) {
                 emptyList()
             }

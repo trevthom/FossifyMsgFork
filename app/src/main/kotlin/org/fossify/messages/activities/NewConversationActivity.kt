@@ -102,7 +102,12 @@ class NewConversationActivity : SimpleActivity() {
         val contactsHelper = SimpleContactsHelper(this)
         groups.forEach { group ->
             ItemGroupChipBinding.inflate(layoutInflater).apply {
-                groupChipImage.setImageDrawable(contactsHelper.getColoredGroupIcon(group.name))
+                contactsHelper.loadContactImage(
+                    path = group.photoUri,
+                    imageView = groupChipImage,
+                    placeholderName = group.name,
+                    placeholderImage = contactsHelper.getColoredGroupIcon(group.name)
+                )
                 groupChipName.text = group.name
                 groupChipName.setTextColor(getProperTextColor())
                 root.setOnClickListener {

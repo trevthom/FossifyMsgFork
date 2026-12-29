@@ -60,6 +60,7 @@ import org.fossify.messages.extensions.getMessages
 import org.fossify.messages.extensions.insertOrUpdateConversation
 import org.fossify.messages.extensions.messagesDB
 import org.fossify.messages.helpers.SEARCHED_MESSAGE_ID
+import org.fossify.messages.helpers.SEARCHED_MESSAGE_IS_MMS
 import org.fossify.messages.helpers.THREAD_ID
 import org.fossify.messages.helpers.THREAD_TITLE
 import org.fossify.messages.models.Conversation
@@ -577,7 +578,8 @@ class MainActivity : SimpleActivity() {
                 snippet = message.body,
                 date = date,
                 threadId = message.threadId,
-                photoUri = message.senderPhotoUri
+                photoUri = message.senderPhotoUri,
+                isMms = message.isMMS
             )
             searchResults.add(searchResult)
         }
@@ -594,6 +596,7 @@ class MainActivity : SimpleActivity() {
                         putExtra(THREAD_ID, (it as SearchResult).threadId)
                         putExtra(THREAD_TITLE, it.title)
                         putExtra(SEARCHED_MESSAGE_ID, it.messageId)
+                        putExtra(SEARCHED_MESSAGE_IS_MMS, it.isMms)
                         startActivity(this)
                     }
                 }.apply {

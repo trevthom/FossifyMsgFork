@@ -40,6 +40,11 @@
         android:title="@string/add_group"
         app:showAsAction="never" />
     <item
+        android:id="@+id/search_thread"
+        android:showAsAction="never"
+        android:title="@string/search_in_conversation"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/conversation_details"
         android:showAsAction="never"
         android:title="@string/conversation_details"

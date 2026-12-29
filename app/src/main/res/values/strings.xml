@@ -49,6 +49,24 @@
     <string name="allow_contacts_for_group">Allow contacts access to select group members</string>
     <string name="conversation_name">Conversation name</string>
     <string name="conversation_details">Conversation details</string>
+    <string name="group_photo">Group photo</string>
+    <string name="remove_group_photo">Remove photo</string>
+    <string name="group_photo_error">Could not load the image</string>
+    <string name="group_custom_notifications">Custom notifications for this group</string>
+    <string name="duplicate_group_merge_confirmation">A group with the same members already exists: \"%1$s\". Replace the old group with this one?</string>
+    <string name="merge">Merge</string>
+    <!-- Backup / restore -->
+    <string name="backup_groups_settings">Back up groups and settings</string>
+    <string name="restore_groups_settings">Restore groups and settings</string>
+    <string name="backup_saved">Backup saved</string>
+    <string name="backup_restored">Backup restored</string>
+    <string name="restore_groups_settings_confirmation">Replace your saved groups and settings with this backup? Your current saved groups and settings will be overwritten.</string>
+    <string name="restore">Restore</string>
+    <!-- Search in conversation -->
+    <string name="search_in_conversation">Search in conversation</string>
+    <string name="search_messages_placeholder">Type to search messages</string>
+    <string name="no_matching_messages">No messages found</string>
+    <string name="close">Close</string>
     <!-- Schedule send -->
     <string name="scheduled_message">Scheduled message</string>
     <string name="schedule_message">Schedule message</string>

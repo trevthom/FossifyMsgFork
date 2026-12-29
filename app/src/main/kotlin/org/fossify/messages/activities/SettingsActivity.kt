@@ -10,6 +10,7 @@ import org.fossify.commons.dialogs.RadioGroupDialog
 import org.fossify.commons.dialogs.SecurityDialog
 import org.fossify.commons.extensions.beVisible
 import org.fossify.commons.extensions.getBlockedNumbers
+import org.fossify.commons.extensions.getCurrentFormattedDateTime
 import org.fossify.commons.extensions.getFontSizeText
 import org.fossify.commons.extensions.getProperPrimaryColor
 import org.fossify.commons.extensions.toast
@@ -35,6 +36,7 @@ import org.fossify.messages.helpers.FILE_SIZE_2_MB
 import org.fossify.messages.helpers.FILE_SIZE_300_KB
 import org.fossify.messages.helpers.FILE_SIZE_600_KB
 import org.fossify.messages.helpers.FILE_SIZE_NONE
+import org.fossify.messages.helpers.ForkBackupManager
 import org.fossify.messages.helpers.LOCK_SCREEN_NOTHING
 import org.fossify.messages.helpers.LOCK_SCREEN_SENDER
 import org.fossify.messages.helpers.LOCK_SCREEN_SENDER_MESSAGE
@@ -57,6 +59,40 @@ class SettingsActivity : SimpleActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 MessagesImporter(this).importMessages(uri)
+            }
+        }
+
+    private val backupFileType = "application/json"
+    private val backupImportFileTypes = arrayOf(
+        "application/json",
+        "text/plain",
+        "application/octet-stream"
+    )
+
+    private val backupSaveDocument =
+        registerForActivityResult(ActivityResultContracts.CreateDocument(backupFileType)) { uri ->
+            if (uri != null) {
+                ForkBackupManager(this).backupTo(uri) {}
+            }
+        }
+
+    private val backupOpenDocument =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                ForkBackupManager(this).readBackup(uri) { backup ->
+                    if (backup != null) {
+                        ConfirmationDialog(
+                            activity = this,
+                            message = getString(R.string.restore_groups_settings_confirmation),
+                            positive = R.string.restore,
+                            negative = org.fossify.commons.R.string.cancel
+                        ) {
+                            ForkBackupManager(this).restoreBackup(backup) {
+                                recreate()
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -104,6 +140,8 @@ class SettingsActivity : SimpleActivity() {
         setupAppPasswordProtection()
         setupMessagesExport()
         setupMessagesImport()
+        setupGroupsSettingsBackup()
+        setupGroupsSettingsRestore()
         updateTextColors(binding.settingsNestedScrollview)
 
         if (
@@ -136,6 +174,19 @@ class SettingsActivity : SimpleActivity() {
     private fun setupMessagesImport() {
         binding.settingsImportMessagesHolder.setOnClickListener {
             getContent.launch(messageImportFileTypes.toTypedArray())
+        }
+    }
+
+    private fun setupGroupsSettingsBackup() = binding.apply {
+        settingsBackupGroupsSettingsHolder.setOnClickListener {
+            val fileName = "messages-fork-backup_${getCurrentFormattedDateTime()}.json"
+            backupSaveDocument.launch(fileName)
+        }
+    }
+
+    private fun setupGroupsSettingsRestore() = binding.apply {
+        settingsRestoreGroupsSettingsHolder.setOnClickListener {
+            backupOpenDocument.launch(backupImportFileTypes)
         }
     }
 

@@ -14,6 +14,8 @@ import org.fossify.messages.databinding.ActivityEditGroupsBinding
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.updateGroupConversationTitlesAsync
 import org.fossify.messages.helpers.GROUP_ID
+import org.fossify.messages.helpers.deleteGroupNotificationChannel
+import org.fossify.messages.helpers.deleteGroupPhotoFile
 import org.fossify.messages.models.ContactGroup
 
 class EditGroupsActivity : SimpleActivity() {
@@ -81,6 +83,8 @@ class EditGroupsActivity : SimpleActivity() {
             negative = org.fossify.commons.R.string.no
         ) {
             config.deleteGroup(group.id)
+            deleteGroupPhotoFile(group.photoUri)
+            deleteGroupNotificationChannel(group.id)
             updateGroups()
             updateGroupConversationTitlesAsync()
         }

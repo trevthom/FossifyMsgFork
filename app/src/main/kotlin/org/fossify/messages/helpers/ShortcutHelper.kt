@@ -2,6 +2,7 @@ package org.fossify.messages.helpers
 
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import androidx.core.app.Person
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
@@ -68,8 +69,17 @@ class ShortcutHelper(private val context: Context) {
                 setIcon(persons[0].icon)
             } else {
                 val icon = if (conv.isGroupConversation) {
+                    val groupPhoto = if (conv.photoUri.isNotEmpty()) {
+                        try {
+                            BitmapFactory.decodeFile(conv.photoUri)
+                        } catch (e: Exception) {
+                            null
+                        }
+                    } else {
+                        null
+                    }
                     IconCompat.createWithAdaptiveBitmap(
-                        contactsHelper.getColoredGroupIcon(conv.title).toBitmap()
+                        groupPhoto ?: contactsHelper.getColoredGroupIcon(conv.title).toBitmap()
                     )
                 } else {
                     IconCompat.createWithAdaptiveBitmap(
