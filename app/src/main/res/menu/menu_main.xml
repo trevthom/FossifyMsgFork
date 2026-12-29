@@ -4,11 +4,6 @@
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="AppCompatResource,AlwaysShowAction">
     <item
-        android:id="@+id/show_recycle_bin"
-        android:showAsAction="never"
-        android:title="@string/show_the_recycle_bin"
-        app:showAsAction="never" />
-    <item
         android:id="@+id/show_archived"
         android:showAsAction="never"
         android:title="@string/show_archived_conversations"
@@ -18,11 +13,5 @@
         android:icon="@drawable/ic_settings_cog_vector"
         android:showAsAction="never"
         android:title="@string/settings"
-        app:showAsAction="never" />
-    <item
-        android:id="@+id/about"
-        android:icon="@drawable/ic_info_vector"
-        android:showAsAction="never"
-        android:title="@string/about"
         app:showAsAction="never" />
 </menu>

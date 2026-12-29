@@ -8,25 +8,33 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.TextView
 import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
 import com.qtalk.recyclerviewfastscroller.RecyclerViewFastScroller
 import org.fossify.commons.adapters.MyRecyclerViewListAdapter
+import org.fossify.commons.dialogs.ConfirmationDialog
 import org.fossify.commons.extensions.applyColorFilter
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.formatDateOrTime
 import org.fossify.commons.extensions.getContrastColor
 import org.fossify.commons.extensions.getTextSize
+import org.fossify.commons.extensions.notificationManager
 import org.fossify.commons.extensions.setupViewBackground
 import org.fossify.commons.helpers.FontHelper
 import org.fossify.commons.helpers.SimpleContactsHelper
 import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.views.MyRecyclerView
+import org.fossify.messages.R
 import org.fossify.messages.activities.SimpleActivity
 import org.fossify.messages.databinding.ItemConversationBinding
 import org.fossify.messages.extensions.config
+import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.getAllDrafts
+import org.fossify.messages.helpers.SwipeToDeleteCallback
 import org.fossify.messages.models.Conversation
+import org.fossify.messages.models.Events
+import org.greenrobot.eventbus.EventBus
 
 @Suppress("LeakingThis")
 abstract class BaseConversationsAdapter(
@@ -105,6 +113,40 @@ abstract class BaseConversationsAdapter(
     override fun onActionModeCreated() {}
 
     override fun onActionModeDestroyed() {}
+
+    fun setupSwipeToDelete() {
+        val callback = SwipeToDeleteCallback(
+            context = activity,
+            canSwipe = { position -> currentList.getOrNull(position) != null && !isInActionMode() },
+            onSwiped = { viewHolder, _ -> askConfirmDeleteConversation(viewHolder) }
+        )
+        ItemTouchHelper(callback).attachToRecyclerView(recyclerView)
+    }
+
+    private fun isInActionMode() = actModeCallback.isSelectable
+
+    private fun askConfirmDeleteConversation(viewHolder: RecyclerView.ViewHolder) {
+        val conversation = currentList.firstOrNull { it.threadId == viewHolder.itemId }
+        resetSwipedItem(viewHolder)
+        if (conversation == null) {
+            return
+        }
+        ConfirmationDialog(activity, activity.getString(R.string.delete_whole_conversation_confirmation)) {
+            ensureBackgroundThread {
+                activity.deleteConversation(conversation.threadId)
+                activity.notificationManager.cancel(conversation.threadId.hashCode())
+                EventBus.getDefault().post(Events.RefreshConversations())
+            }
+        }
+    }
+
+    private fun resetSwipedItem(viewHolder: RecyclerView.ViewHolder) {
+        viewHolder.itemView.translationX = 0f
+        val position = viewHolder.bindingAdapterPosition
+        if (position != RecyclerView.NO_POSITION) {
+            notifyItemChanged(position)
+        }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemConversationBinding.inflate(layoutInflater, parent, false)

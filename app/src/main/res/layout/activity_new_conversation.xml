@@ -88,11 +88,43 @@
             android:visibility="gone" />
 
         <org.fossify.commons.views.MyTextView
-            android:id="@+id/suggestions_label"
+            android:id="@+id/groups_label"
             style="@style/MaterialSectionLabelStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_below="@+id/add_contact_divider"
+            android:layout_marginStart="@dimen/activity_margin"
+            android:layout_marginBottom="@dimen/medium_margin"
+            android:text="@string/groups"
+            android:textSize="@dimen/normal_text_size"
+            android:visibility="gone" />
+
+        <HorizontalScrollView
+            android:id="@+id/groups_scrollview"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_below="@+id/groups_label"
+            android:layout_marginBottom="@dimen/medium_margin"
+            android:overScrollMode="never"
+            android:scrollbars="none"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/groups_holder"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:divider="@drawable/linear_layout_horizontal_divider"
+                android:orientation="horizontal"
+                android:showDividers="middle" />
+
+        </HorizontalScrollView>
+
+        <org.fossify.commons.views.MyTextView
+            android:id="@+id/suggestions_label"
+            style="@style/MaterialSectionLabelStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_below="@+id/groups_scrollview"
             android:layout_marginStart="@dimen/activity_margin"
             android:layout_marginBottom="@dimen/medium_margin"
             android:text="@string/suggestions"

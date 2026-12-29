@@ -33,6 +33,8 @@ android {
 
     defaultConfig {
         applicationId = project.property("APP_ID").toString()
+        // Commons builds app-icon alias names from the app ID without the ".debug" suffix.
+        manifestPlaceholders["appIdBase"] = project.property("APP_ID").toString()
         minSdk = project.libs.versions.app.build.minimumSDK.get().toInt()
         targetSdk = project.libs.versions.app.build.targetSDK.get().toInt()
         versionName = project.property("VERSION_NAME").toString()
@@ -107,6 +109,7 @@ android {
     androidResources {
         @Suppress("UnstableApiUsage")
         generateLocaleConfig = true
+        localeFilters += listOf("en")
     }
 
     tasks.withType<KotlinCompile> {
@@ -115,7 +118,7 @@ android {
         )
     }
 
-    namespace = project.property("APP_ID").toString()
+    namespace = "org.fossify.messages"
 
     lint {
         checkReleaseBuilds = false

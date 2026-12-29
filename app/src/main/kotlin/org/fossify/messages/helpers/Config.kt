@@ -1,8 +1,11 @@
 package org.fossify.messages.helpers
 
 import android.content.Context
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import org.fossify.commons.helpers.BaseConfig
 import org.fossify.messages.extensions.getDefaultKeyboardHeight
+import org.fossify.messages.models.ContactGroup
 import org.fossify.messages.models.Conversation
 
 class Config(context: Context) : BaseConfig(context) {
@@ -25,10 +28,6 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getBoolean(USE_SIMPLE_CHARACTERS, false)
         set(useSimpleCharacters) = prefs.edit()
             .putBoolean(USE_SIMPLE_CHARACTERS, useSimpleCharacters).apply()
-
-    var sendOnEnter: Boolean
-        get() = prefs.getBoolean(SEND_ON_ENTER, false)
-        set(sendOnEnter) = prefs.edit().putBoolean(SEND_ON_ENTER, sendOnEnter).apply()
 
     var enableDeliveryReports: Boolean
         get() = prefs.getBoolean(ENABLE_DELIVERY_REPORTS, false)
@@ -79,18 +78,6 @@ class Config(context: Context) : BaseConfig(context) {
             pinnedConversations.minus(conversations.map { it.threadId.toString() })
     }
 
-    var blockedKeywords: Set<String>
-        get() = prefs.getStringSet(BLOCKED_KEYWORDS, HashSet<String>())!!
-        set(blockedKeywords) = prefs.edit().putStringSet(BLOCKED_KEYWORDS, blockedKeywords).apply()
-
-    fun addBlockedKeyword(keyword: String) {
-        blockedKeywords = blockedKeywords.plus(keyword)
-    }
-
-    fun removeBlockedKeyword(keyword: String) {
-        blockedKeywords = blockedKeywords.minus(keyword)
-    }
-
     var exportSms: Boolean
         get() = prefs.getBoolean(EXPORT_SMS, true)
         set(exportSms) = prefs.edit().putBoolean(EXPORT_SMS, exportSms).apply()
@@ -115,15 +102,6 @@ class Config(context: Context) : BaseConfig(context) {
         get() = prefs.getInt(SOFT_KEYBOARD_HEIGHT, context.getDefaultKeyboardHeight())
         set(keyboardHeight) = prefs.edit().putInt(SOFT_KEYBOARD_HEIGHT, keyboardHeight).apply()
 
-    var useRecycleBin: Boolean
-        get() = prefs.getBoolean(USE_RECYCLE_BIN, false)
-        set(useRecycleBin) = prefs.edit().putBoolean(USE_RECYCLE_BIN, useRecycleBin).apply()
-
-    var lastRecycleBinCheck: Long
-        get() = prefs.getLong(LAST_RECYCLE_BIN_CHECK, 0L)
-        set(lastRecycleBinCheck) = prefs.edit().putLong(LAST_RECYCLE_BIN_CHECK, lastRecycleBinCheck)
-            .apply()
-
     var isArchiveAvailable: Boolean
         get() = prefs.getBoolean(IS_ARCHIVE_AVAILABLE, true)
         set(isArchiveAvailable) = prefs.edit().putBoolean(IS_ARCHIVE_AVAILABLE, isArchiveAvailable)
@@ -142,13 +120,35 @@ class Config(context: Context) : BaseConfig(context) {
         customNotifications = customNotifications.minus(threadId.toString())
     }
 
-    var lastBlockedKeywordExportPath: String
-        get() = prefs.getString(LAST_BLOCKED_KEYWORD_EXPORT_PATH, "")!!
-        set(lastBlockedNumbersExportPath) = prefs.edit()
-            .putString(LAST_BLOCKED_KEYWORD_EXPORT_PATH, lastBlockedNumbersExportPath).apply()
-
     var keepConversationsArchived: Boolean
         get() = prefs.getBoolean(KEEP_CONVERSATIONS_ARCHIVED, false)
         set(keepConversationsArchived) = prefs.edit()
             .putBoolean(KEEP_CONVERSATIONS_ARCHIVED, keepConversationsArchived).apply()
+
+    var contactGroups: List<ContactGroup>
+        get() {
+            val groupsJson = prefs.getString(CONTACT_GROUPS, null) ?: return emptyList()
+            return try {
+                val type = object : TypeToken<List<ContactGroup>>() {}.type
+                Gson().fromJson<List<ContactGroup>>(groupsJson, type) ?: emptyList()
+            } catch (e: Exception) {
+                emptyList()
+            }
+        }
+        set(groups) = prefs.edit().putString(CONTACT_GROUPS, Gson().toJson(groups)).apply()
+
+    fun addOrUpdateGroup(group: ContactGroup) {
+        val groups = contactGroups.toMutableList()
+        val index = groups.indexOfFirst { it.id == group.id }
+        if (index >= 0) {
+            groups[index] = group
+        } else {
+            groups.add(group)
+        }
+        contactGroups = groups
+    }
+
+    fun deleteGroup(groupId: Long) {
+        contactGroups = contactGroups.filterNot { it.id == groupId }
+    }
 }

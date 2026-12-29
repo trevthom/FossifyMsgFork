@@ -123,6 +123,7 @@ class ArchivedConversationsActivity : SimpleActivity() {
             if (areSystemAnimationsEnabled) {
                 binding.conversationsList.scheduleLayoutAnimation()
             }
+            currAdapter.setupSwipeToDelete()
         }
         return currAdapter as ArchivedConversationsAdapter
     }

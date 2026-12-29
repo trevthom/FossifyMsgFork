@@ -36,7 +36,9 @@ import org.fossify.commons.models.SimpleContact
 import org.fossify.messages.R
 import org.fossify.messages.adapters.ContactsAdapter
 import org.fossify.messages.databinding.ActivityNewConversationBinding
+import org.fossify.messages.databinding.ItemGroupChipBinding
 import org.fossify.messages.databinding.ItemSuggestedContactBinding
+import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.getSuggestedContacts
 import org.fossify.messages.extensions.getThreadId
 import org.fossify.messages.helpers.SmsIntentParser
@@ -47,6 +49,7 @@ import org.fossify.messages.helpers.THREAD_NUMBER
 import org.fossify.messages.helpers.THREAD_TEXT
 import org.fossify.messages.helpers.THREAD_TITLE
 import org.fossify.messages.messaging.isShortCodeWithLetters
+import org.fossify.messages.models.ContactGroup
 import java.net.URLDecoder
 import java.util.Locale
 
@@ -83,6 +86,44 @@ class NewConversationActivity : SimpleActivity() {
         binding.noContactsPlaceholder2.setTextColor(getProperPrimaryColor())
         binding.noContactsPlaceholder2.underlineText()
         binding.suggestionsLabel.setTextColor(getProperPrimaryColor())
+        setupGroups()
+    }
+
+    private fun setupGroups() {
+        val groups = config.contactGroups.sortedBy { it.name.lowercase() }
+        binding.groupsLabel.beVisibleIf(groups.isNotEmpty())
+        binding.groupsScrollview.beVisibleIf(groups.isNotEmpty())
+        binding.groupsHolder.removeAllViews()
+        if (groups.isEmpty()) {
+            return
+        }
+
+        binding.groupsLabel.setTextColor(getProperPrimaryColor())
+        val contactsHelper = SimpleContactsHelper(this)
+        groups.forEach { group ->
+            ItemGroupChipBinding.inflate(layoutInflater).apply {
+                groupChipImage.setImageDrawable(contactsHelper.getColoredGroupIcon(group.name))
+                groupChipName.text = group.name
+                groupChipName.setTextColor(getProperTextColor())
+                root.setOnClickListener {
+                    launchGroup(group)
+                }
+                binding.groupsHolder.addView(root)
+            }
+        }
+    }
+
+    private fun launchGroup(group: ContactGroup) {
+        val numbers = group.members
+            .map { it.phoneNumber }
+            .filter { it.isNotBlank() }
+            .distinct()
+        if (numbers.isEmpty()) {
+            toast(R.string.group_has_no_members, length = Toast.LENGTH_LONG)
+            return
+        }
+
+        launchThreadActivity(numbers.joinToString(";"), group.name)
     }
 
     private fun initContacts() {

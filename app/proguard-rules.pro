@@ -33,6 +33,8 @@
 -keep class org.fossify.commons.models.SimpleContact { *; }
 -keep class org.fossify.messages.models.Attachment { *; }
 -keep class org.fossify.messages.models.MessageAttachment { *; }
+-keep class org.fossify.messages.models.ContactGroup { *; }
+-keep class org.fossify.messages.models.ContactGroupMember { *; }
 
 # ez-vcard's parameter registries use reflection to enumerate public constants
 # and create runtime values for unknown TYPE/MEDIATYPE parameters.
