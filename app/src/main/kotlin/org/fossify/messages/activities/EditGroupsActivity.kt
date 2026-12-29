@@ -12,6 +12,7 @@ import org.fossify.messages.R
 import org.fossify.messages.adapters.ContactGroupsAdapter
 import org.fossify.messages.databinding.ActivityEditGroupsBinding
 import org.fossify.messages.extensions.config
+import org.fossify.messages.extensions.updateGroupConversationTitlesAsync
 import org.fossify.messages.helpers.GROUP_ID
 import org.fossify.messages.models.ContactGroup
 
@@ -81,6 +82,7 @@ class EditGroupsActivity : SimpleActivity() {
         ) {
             config.deleteGroup(group.id)
             updateGroups()
+            updateGroupConversationTitlesAsync()
         }
     }
 }

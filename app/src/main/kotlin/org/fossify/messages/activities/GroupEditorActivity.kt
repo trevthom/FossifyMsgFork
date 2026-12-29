@@ -23,6 +23,7 @@ import org.fossify.messages.R
 import org.fossify.messages.adapters.GroupMembersAdapter
 import org.fossify.messages.databinding.ActivityGroupEditorBinding
 import org.fossify.messages.extensions.config
+import org.fossify.messages.extensions.updateGroupConversationTitlesAsync
 import org.fossify.messages.helpers.GROUP_ID
 import org.fossify.messages.helpers.GROUP_MEMBERS
 import org.fossify.messages.helpers.GROUP_NAME
@@ -252,7 +253,12 @@ class GroupEditorActivity : SimpleActivity() {
         )
         config.addOrUpdateGroup(group)
         hideKeyboard()
+        finishAndUpdateConversationTitles()
+    }
+
+    private fun finishAndUpdateConversationTitles() {
         finish()
+        updateGroupConversationTitlesAsync()
     }
 
     private fun askDeleteGroup() {
@@ -270,7 +276,7 @@ class GroupEditorActivity : SimpleActivity() {
             negative = org.fossify.commons.R.string.no
         ) {
             config.deleteGroup(editingGroupId)
-            finish()
+            finishAndUpdateConversationTitles()
         }
     }
 }

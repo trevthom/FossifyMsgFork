@@ -13,14 +13,12 @@ import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.views.MyRecyclerView
 import org.fossify.messages.R
 import org.fossify.messages.activities.SimpleActivity
-import org.fossify.messages.dialogs.RenameConversationDialog
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.deleteConversation
 import org.fossify.messages.extensions.dialNumber
 import org.fossify.messages.extensions.launchConversationDetails
 import org.fossify.messages.extensions.markThreadMessagesRead
 import org.fossify.messages.extensions.markThreadMessagesUnread
-import org.fossify.messages.extensions.renameConversation
 import org.fossify.messages.extensions.updateConversationArchivedStatus
 import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.messaging.isShortCodeWithLetters
@@ -50,8 +48,6 @@ class ConversationsAdapter(
                 isSingleSelection && !isGroupConversation &&
                         !isShortCodeWithLetters(selectedConversation.phoneNumber)
             findItem(R.id.cab_copy_number).isVisible = isSingleSelection && !isGroupConversation
-            findItem(R.id.cab_rename_conversation).isVisible =
-                isSingleSelection && isGroupConversation
             findItem(R.id.cab_conversation_details).isVisible = isSingleSelection
             findItem(R.id.cab_mark_as_read).isVisible = selectedItems.any { !it.read }
             findItem(R.id.cab_mark_as_unread).isVisible = selectedItems.any { it.read }
@@ -73,7 +69,6 @@ class ConversationsAdapter(
             R.id.cab_copy_number -> copyNumberToClipboard()
             R.id.cab_delete -> askConfirmDelete()
             R.id.cab_archive -> askConfirmArchive()
-            R.id.cab_rename_conversation -> renameConversation(selectedItems.first())
             R.id.cab_conversation_details ->
                 activity.launchConversationDetails(selectedItems.first().threadId)
 
@@ -216,21 +211,6 @@ class ConversationsAdapter(
                 submitList(newList)
                 if (newList.isEmpty()) {
                     refreshConversations()
-                }
-            }
-        }
-    }
-
-    private fun renameConversation(conversation: Conversation) {
-        RenameConversationDialog(activity, conversation) {
-            ensureBackgroundThread {
-                val updatedConv = activity.renameConversation(conversation, newTitle = it)
-                activity.runOnUiThread {
-                    finishActMode()
-                    currentList.toMutableList().apply {
-                        set(indexOf(conversation), updatedConv)
-                        updateConversations(this as ArrayList<Conversation>)
-                    }
                 }
             }
         }

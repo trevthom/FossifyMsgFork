@@ -58,6 +58,7 @@ import org.fossify.messages.helpers.MessagingCache
 import org.fossify.messages.helpers.NotificationHelper
 import org.fossify.messages.helpers.ShortcutHelper
 import org.fossify.messages.helpers.generateRandomId
+import org.fossify.messages.helpers.refreshConversations
 import org.fossify.messages.interfaces.AttachmentsDao
 import org.fossify.messages.interfaces.ConversationsDao
 import org.fossify.messages.interfaces.DraftsDao
@@ -68,11 +69,13 @@ import org.fossify.messages.messaging.MessagingUtils.Companion.ADDRESS_SEPARATOR
 import org.fossify.messages.messaging.SmsSender
 import org.fossify.messages.messaging.scheduleMessage
 import org.fossify.messages.models.Attachment
+import org.fossify.messages.models.ContactGroup
 import org.fossify.messages.models.Conversation
 import org.fossify.messages.models.Draft
 import org.fossify.messages.models.Message
 import org.fossify.messages.models.MessageAttachment
 import org.fossify.messages.models.NamePhoto
+import org.fossify.messages.models.findGroupForNumbers
 import org.xmlpull.v1.XmlPullParserException
 import java.io.FileNotFoundException
 import kotlin.time.Duration.Companion.minutes
@@ -377,6 +380,7 @@ fun Context.getConversations(
     val simpleContactHelper = SimpleContactsHelper(this)
     val blockedNumbers = getBlockedNumbers()
     val unreadMap = getUnreadCountsByThread()
+    val contactGroups = config.contactGroups
     try {
         queryCursorUnsafe(
             uri,
@@ -416,7 +420,8 @@ fun Context.getConversations(
             }
 
             val names = getThreadContactNames(phoneNumbers, privateContacts)
-            val title = TextUtils.join(", ", names.toTypedArray())
+            val defaultTitle = TextUtils.join(", ", names.toTypedArray())
+            val title = contactGroups.findGroupForNumbers(phoneNumbers)?.name ?: defaultTitle
             val photoUri =
                 if (phoneNumbers.size == 1) simpleContactHelper.getPhotoUriFromPhoneNumber(
                     phoneNumbers.first()
@@ -1196,37 +1201,84 @@ fun Context.subscriptionManagerCompat(): SubscriptionManager {
     return getSystemService(SubscriptionManager::class.java)
 }
 
-fun Context.insertOrUpdateConversation(
-    conversation: Conversation,
-    cachedConv: Conversation? = conversationsDB.getConversationWithThreadId(conversation.threadId),
-) {
-    var updatedConv = conversation
-    if (cachedConv != null && cachedConv.usesCustomTitle) {
-        updatedConv = updatedConv.copy(
-            title = cachedConv.title,
-            usesCustomTitle = true
-        )
-    }
-    conversationsDB.insertOrUpdate(updatedConv)
+fun Context.insertOrUpdateConversation(conversation: Conversation) {
+    conversationsDB.insertOrUpdate(conversation.copy(usesCustomTitle = false))
 }
 
-fun Context.renameConversation(conversation: Conversation, newTitle: String): Conversation {
-    val updatedConv = conversation.copy(title = newTitle, usesCustomTitle = true)
-    try {
-        conversationsDB.insertOrUpdate(updatedConv)
-        ensureBackgroundThread {
-            shortcutHelper.createOrUpdateShortcut(updatedConv)
-        }
-    } catch (e: Exception) {
-        e.printStackTrace()
+private fun Context.getPrivateContactsForTitles(): ArrayList<SimpleContact> {
+    val privateCursor = getMyContactsCursor(favoritesOnly = false, withPhoneNumbersOnly = true)
+    return MyContactsContentProvider.getSimpleContacts(this, privateCursor)
+}
+
+private fun Context.getConversationTitleForNumbers(
+    numbers: List<String>,
+    groups: List<ContactGroup>,
+    privateContacts: ArrayList<SimpleContact>,
+): String {
+    groups.findGroupForNumbers(numbers)?.let { return it.name }
+    return TextUtils.join(", ", getThreadContactNames(numbers, privateContacts).toTypedArray())
+}
+
+fun Context.getThreadConversationTitle(
+    threadId: Long,
+    participants: ArrayList<SimpleContact> = ArrayList(),
+): String {
+    val numbers = getThreadPhoneNumbers(getThreadRecipientIds(threadId)).ifEmpty {
+        participants.getAddresses()
     }
-    return updatedConv
+    if (numbers.isEmpty()) {
+        return participants.getThreadTitle()
+    }
+    return getConversationTitleForNumbers(
+        numbers = numbers,
+        groups = config.contactGroups,
+        privateContacts = getPrivateContactsForTitles()
+    )
+}
+
+fun Context.updateGroupConversationTitles() {
+    val groups = config.contactGroups
+    val privateContacts = getPrivateContactsForTitles()
+    val conversations = conversationsDB.getNonArchived() + conversationsDB.getAllArchived()
+    conversations.forEach { conversation ->
+        if (!conversation.isGroupConversation && !conversation.usesCustomTitle) {
+            return@forEach
+        }
+        val numbers = getThreadPhoneNumbers(getThreadRecipientIds(conversation.threadId))
+            .ifEmpty {
+                messagesDB.getThreadMessages(conversation.threadId).firstOrNull()?.participants
+                    ?.getAddresses() ?: emptyList()
+            }
+        if (numbers.isEmpty()) {
+            return@forEach
+        }
+        val newTitle = getConversationTitleForNumbers(numbers, groups, privateContacts)
+        if (newTitle.isBlank()) {
+            return@forEach
+        }
+        if (conversation.title != newTitle || conversation.usesCustomTitle) {
+            val updatedConversation = conversation.copy(
+                title = newTitle,
+                usesCustomTitle = false
+            )
+            conversationsDB.insertOrUpdate(updatedConversation)
+            if (shortcutHelper.getShortcut(conversation.threadId) != null) {
+                shortcutHelper.createOrUpdateShortcut(updatedConversation)
+            }
+        }
+    }
+}
+
+fun Context.updateGroupConversationTitlesAsync() {
+    ensureBackgroundThread {
+        updateGroupConversationTitles()
+        refreshConversations()
+    }
 }
 
 fun Context.createTemporaryThread(
     message: Message,
     threadId: Long = generateRandomId(),
-    cachedConv: Conversation?,
 ) {
     val simpleContactHelper = SimpleContactsHelper(this)
     val addresses = message.participants.getAddresses()
@@ -1236,11 +1288,7 @@ fun Context.createTemporaryThread(
         ""
     }
 
-    val title = if (cachedConv != null && cachedConv.usesCustomTitle) {
-        cachedConv.title
-    } else {
-        message.participants.getThreadTitle()
-    }
+    val title = message.participants.getConversationTitle(config)
 
     val conversation = Conversation(
         threadId = threadId,
@@ -1252,7 +1300,7 @@ fun Context.createTemporaryThread(
         isGroupConversation = addresses.size > 1,
         phoneNumber = addresses.first(),
         isScheduled = true,
-        usesCustomTitle = cachedConv?.usesCustomTitle == true,
+        usesCustomTitle = false,
         isArchived = false,
         unreadCount = 0,
     )

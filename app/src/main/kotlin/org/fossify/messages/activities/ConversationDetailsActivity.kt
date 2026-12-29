@@ -8,13 +8,10 @@ import android.media.AudioManager
 import android.media.RingtoneManager
 import android.os.Bundle
 import android.provider.Settings
-import androidx.core.content.res.ResourcesCompat
-import org.fossify.commons.extensions.applyColorFilter
 import org.fossify.commons.extensions.beGone
 import org.fossify.commons.extensions.beVisible
 import org.fossify.commons.extensions.beVisibleIf
 import org.fossify.commons.extensions.getProperPrimaryColor
-import org.fossify.commons.extensions.getProperTextColor
 import org.fossify.commons.extensions.notificationManager
 import org.fossify.commons.extensions.updateTextColors
 import org.fossify.commons.extensions.viewBinding
@@ -23,13 +20,12 @@ import org.fossify.commons.helpers.ensureBackgroundThread
 import org.fossify.commons.models.SimpleContact
 import org.fossify.messages.adapters.ContactsAdapter
 import org.fossify.messages.databinding.ActivityConversationDetailsBinding
-import org.fossify.messages.dialogs.RenameConversationDialog
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.conversationsDB
 import org.fossify.messages.extensions.getContactFromAddress
+import org.fossify.messages.extensions.getThreadConversationTitle
 import org.fossify.messages.extensions.getThreadParticipants
 import org.fossify.messages.extensions.messagesDB
-import org.fossify.messages.extensions.renameConversation
 import org.fossify.messages.extensions.startContactDetailsIntent
 import org.fossify.messages.helpers.THREAD_ID
 import org.fossify.messages.models.Conversation
@@ -38,6 +34,7 @@ class ConversationDetailsActivity : SimpleActivity() {
 
     private var threadId: Long = 0L
     private var conversation: Conversation? = null
+    private var conversationTitle: String = ""
     private lateinit var participants: ArrayList<SimpleContact>
 
     private val binding by viewBinding(ActivityConversationDetailsBinding::inflate)
@@ -60,6 +57,9 @@ class ConversationDetailsActivity : SimpleActivity() {
                 message?.participants ?: arrayListOf()
             } else {
                 getThreadParticipants(threadId, null)
+            }
+            conversationTitle = getThreadConversationTitle(threadId, participants).ifEmpty {
+                conversation?.title.orEmpty()
             }
             runOnUiThread {
                 setupTextViews()
@@ -115,7 +115,7 @@ class ConversationDetailsActivity : SimpleActivity() {
     }
 
     private fun createNotificationChannel() {
-        val name = conversation?.title
+        val name = conversationTitle
         val audioAttributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
@@ -139,29 +139,7 @@ class ConversationDetailsActivity : SimpleActivity() {
     }
 
     private fun setupTextViews() {
-        binding.conversationName.apply {
-            ResourcesCompat.getDrawable(
-                resources,
-                org.fossify.commons.R.drawable.ic_edit_vector,
-                theme
-            )?.apply {
-                applyColorFilter(getProperTextColor())
-                setCompoundDrawablesWithIntrinsicBounds(null, null, this, null)
-            }
-
-            text = conversation?.title
-            setOnClickListener {
-                RenameConversationDialog(
-                    this@ConversationDetailsActivity,
-                    conversation!!
-                ) { title ->
-                    text = title
-                    ensureBackgroundThread {
-                        conversation = renameConversation(conversation!!, newTitle = title)
-                    }
-                }
-            }
-        }
+        binding.conversationName.text = conversationTitle
     }
 
     private fun setupParticipants() {

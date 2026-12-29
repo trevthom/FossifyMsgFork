@@ -9,10 +9,19 @@ import androidx.core.app.Person
 import androidx.core.graphics.drawable.IconCompat
 import org.fossify.commons.helpers.SimpleContactsHelper
 import org.fossify.commons.models.SimpleContact
+import org.fossify.messages.helpers.Config
 import androidx.core.net.toUri
 
 fun ArrayList<SimpleContact>.getThreadTitle(): String {
     return TextUtils.join(", ", map { it.name }.toTypedArray()).orEmpty()
+}
+
+fun ArrayList<SimpleContact>.getConversationTitle(config: Config): String {
+    val addresses = getAddresses()
+    if (addresses.distinct().size > 1) {
+        config.findGroupByMemberNumbers(addresses)?.let { return it.name }
+    }
+    return getThreadTitle()
 }
 
 fun ArrayList<SimpleContact>.getAddresses(): List<String> {

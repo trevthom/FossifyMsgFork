@@ -340,7 +340,7 @@ class MainActivity : SimpleActivity() {
                                 message.copy(threadId = newConversation.threadId)
                             )
                         }
-                    insertOrUpdateConversation(newConversation, cachedConversation)
+                    insertOrUpdateConversation(newConversation)
                 }
             }
 

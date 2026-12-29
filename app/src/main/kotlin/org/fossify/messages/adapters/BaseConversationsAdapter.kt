@@ -118,7 +118,7 @@ abstract class BaseConversationsAdapter(
         val callback = SwipeToDeleteCallback(
             context = activity,
             canSwipe = { position -> currentList.getOrNull(position) != null && !isInActionMode() },
-            onSwiped = { viewHolder, _ -> askConfirmDeleteConversation(viewHolder) }
+            onSwipe = { viewHolder, _ -> askConfirmDeleteConversation(viewHolder) }
         )
         ItemTouchHelper(callback).attachToRecyclerView(recyclerView)
     }

@@ -49,8 +49,6 @@
     <string name="allow_contacts_for_group">Allow contacts access to select group members</string>
     <string name="conversation_name">Conversation name</string>
     <string name="conversation_details">Conversation details</string>
-    <string name="rename_conversation">Rename conversation</string>
-    <string name="rename_conversation_warning">Only you can see this conversation name</string>
     <!-- Schedule send -->
     <string name="scheduled_message">Scheduled message</string>
     <string name="schedule_message">Schedule message</string>

@@ -18,3 +18,16 @@ data class ContactGroupMember(
     val phoneNumber: String = "",
     val photoUri: String = "",
 )
+
+fun List<ContactGroup>.findGroupForNumbers(numbers: Collection<String>): ContactGroup? {
+    val keys = numbers.map { groupPhoneKey(it) }.filter { it.isNotEmpty() }.toSet()
+    if (keys.size < 2) {
+        return null
+    }
+    return firstOrNull { group ->
+        group.members
+            .map { groupPhoneKey(it.phoneNumber) }
+            .filter { it.isNotEmpty() }
+            .toSet() == keys
+    }
+}

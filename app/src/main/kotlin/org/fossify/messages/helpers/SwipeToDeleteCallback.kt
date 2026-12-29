@@ -15,7 +15,7 @@ import kotlin.math.abs
 class SwipeToDeleteCallback(
     private val context: Context,
     private val canSwipe: (position: Int) -> Boolean,
-    private val onSwiped: (viewHolder: RecyclerView.ViewHolder, direction: Int) -> Unit,
+    private val onSwipe: (viewHolder: RecyclerView.ViewHolder, direction: Int) -> Unit,
 ) : ItemTouchHelper.Callback() {
     private val resources = context.resources
     private val backgroundPaint = Paint().apply {
@@ -53,7 +53,7 @@ class SwipeToDeleteCallback(
     ) = false
 
     override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-        onSwiped(viewHolder, direction)
+        onSwipe(viewHolder, direction)
     }
 
     override fun getSwipeThreshold(viewHolder: RecyclerView.ViewHolder) = SWIPE_THRESHOLD

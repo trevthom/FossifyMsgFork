@@ -109,11 +109,11 @@ import org.fossify.messages.databinding.ActivityThreadBinding
 import org.fossify.messages.databinding.ItemSelectedContactBinding
 import org.fossify.messages.dialogs.GroupMessageSendDialog
 import org.fossify.messages.dialogs.InvalidNumberDialog
-import org.fossify.messages.dialogs.RenameConversationDialog
 import org.fossify.messages.dialogs.ScheduleMessageDialog
 import org.fossify.messages.extensions.clearExpiredScheduledMessages
 import org.fossify.messages.extensions.config
 import org.fossify.messages.extensions.conversationsDB
+import org.fossify.messages.extensions.getConversationTitle
 import org.fossify.messages.extensions.copyToUri
 import org.fossify.messages.extensions.createTemporaryThread
 import org.fossify.messages.extensions.deleteConversation
@@ -140,7 +140,6 @@ import org.fossify.messages.extensions.markThreadMessagesUnread
 import org.fossify.messages.extensions.messagesDB
 import org.fossify.messages.extensions.onScroll
 import org.fossify.messages.extensions.removeDiacriticsIfNeeded
-import org.fossify.messages.extensions.renameConversation
 import org.fossify.messages.extensions.saveSmsDraft
 import org.fossify.messages.extensions.shouldUnarchive
 import org.fossify.messages.extensions.showWithAnimation
@@ -356,8 +355,6 @@ class ThreadActivity : SimpleActivity() {
                 threadItems.isNotEmpty() && conversation?.isArchived == false && archiveAvailable
             findItem(R.id.unarchive).isVisible =
                 threadItems.isNotEmpty() && conversation?.isArchived == true && archiveAvailable
-            findItem(R.id.rename_conversation).isVisible =
-                participants.size > 1 && conversation != null
             val addresses = participants.getAddresses()
             val isGroupConversation = addresses.distinct().size > 1
             findItem(R.id.add_conversation_group).isVisible = isGroupConversation
@@ -396,7 +393,6 @@ class ThreadActivity : SimpleActivity() {
             R.id.delete -> askConfirmDelete()
             R.id.archive -> archiveConversation()
             R.id.unarchive -> unarchiveConversation()
-            R.id.rename_conversation -> renameConversation()
             R.id.add_conversation_group -> addGroupFromConversation()
             R.id.conversation_details -> launchConversationDetails(threadId)
             R.id.add_number_to_contact -> addNumberToContact()
@@ -715,7 +711,7 @@ class ThreadActivity : SimpleActivity() {
         if (messages.isNotEmpty() && messages.all { it.isScheduled }) {
             val scheduledMessage = messages.last()
             val fakeThreadId = generateRandomId()
-            createTemporaryThread(scheduledMessage, fakeThreadId, conversation)
+            createTemporaryThread(scheduledMessage, fakeThreadId)
             updateScheduledMessagesThreadId(messages, fakeThreadId)
             threadId = fakeThreadId
         }
@@ -1024,8 +1020,7 @@ class ThreadActivity : SimpleActivity() {
             if (matchingGroup != null) {
                 putExtra(GROUP_ID, matchingGroup.id)
             } else {
-                val groupName = conversation?.title?.takeIf { it.isNotBlank() }
-                    ?: participants.getThreadTitle()
+                val groupName = participants.getThreadTitle()
                 val members = participants.mapNotNull { contact ->
                     val phoneNumber = contact.phoneNumbers.firstOrNull()?.normalizedNumber
                         ?.takeIf { it.isNotBlank() }
@@ -1046,12 +1041,10 @@ class ThreadActivity : SimpleActivity() {
     }
 
     private fun setupThreadTitle() {
-        val title = conversation?.title
-        binding.threadToolbar.title = if (!title.isNullOrEmpty()) {
-            title
-        } else {
-            participants.getThreadTitle()
+        val title = participants.getConversationTitle(config).ifEmpty {
+            conversation?.title.orEmpty()
         }
+        binding.threadToolbar.title = title
     }
 
     @SuppressLint("MissingPermission")
@@ -1272,17 +1265,6 @@ class ThreadActivity : SimpleActivity() {
             type = "vnd.android.cursor.item/contact"
             putExtra(KEY_PHONE, phoneNumber)
             launchActivityIntent(this)
-        }
-    }
-
-    private fun renameConversation() {
-        RenameConversationDialog(this, conversation!!) { title ->
-            ensureBackgroundThread {
-                conversation = renameConversation(conversation!!, newTitle = title)
-                runOnUiThread {
-                    setupThreadTitle()
-                }
-            }
         }
     }
 
@@ -1609,7 +1591,7 @@ class ThreadActivity : SimpleActivity() {
                 if (messages.isEmpty()) {
                     // create a temporary thread until a real message is sent
                     threadId = message.threadId
-                    createTemporaryThread(message, message.threadId, conversation)
+                    createTemporaryThread(message, message.threadId)
                 }
                 val conversation = conversationsDB.getConversationWithThreadId(threadId)
                 if (conversation != null) {
