@@ -155,6 +155,9 @@ import org.fossify.messages.helpers.CAPTURE_AUDIO_INTENT
 import org.fossify.messages.helpers.CAPTURE_PHOTO_INTENT
 import org.fossify.messages.helpers.CAPTURE_VIDEO_INTENT
 import org.fossify.messages.helpers.FILE_SIZE_NONE
+import org.fossify.messages.helpers.GROUP_ID
+import org.fossify.messages.helpers.GROUP_MEMBERS
+import org.fossify.messages.helpers.GROUP_NAME
 import org.fossify.messages.helpers.IS_LAUNCHED_FROM_SHORTCUT
 import org.fossify.messages.helpers.MESSAGES_LIMIT
 import org.fossify.messages.helpers.PICK_CONTACT_INTENT
@@ -180,6 +183,7 @@ import org.fossify.messages.messaging.scheduleMessage
 import org.fossify.messages.messaging.sendMessageCompat
 import org.fossify.messages.models.Attachment
 import org.fossify.messages.models.AttachmentSelection
+import org.fossify.messages.models.ContactGroupMember
 import org.fossify.messages.models.Conversation
 import org.fossify.messages.models.Events
 import org.fossify.messages.models.Message
@@ -301,6 +305,7 @@ class ThreadActivity : SimpleActivity() {
         val bottomBarColor = getBottomBarColor()
         binding.messageHolder.root.setBackgroundColor(bottomBarColor)
         binding.shortCodeHolder.root.setBackgroundColor(bottomBarColor)
+        refreshMenuItems()
     }
 
     override fun onPause() {
@@ -353,6 +358,15 @@ class ThreadActivity : SimpleActivity() {
                 threadItems.isNotEmpty() && conversation?.isArchived == true && archiveAvailable
             findItem(R.id.rename_conversation).isVisible =
                 participants.size > 1 && conversation != null
+            val addresses = participants.getAddresses()
+            val isGroupConversation = addresses.distinct().size > 1
+            findItem(R.id.add_conversation_group).isVisible = isGroupConversation
+            if (isGroupConversation) {
+                val hasSavedGroup = config.findGroupByMemberNumbers(addresses) != null
+                findItem(R.id.add_conversation_group).title = getString(
+                    if (hasSavedGroup) R.string.edit_group else R.string.add_group
+                )
+            }
             findItem(R.id.conversation_details).isVisible = conversation != null
             findItem(R.id.block_number).title =
                 getString(org.fossify.commons.R.string.block_number)
@@ -383,6 +397,7 @@ class ThreadActivity : SimpleActivity() {
             R.id.archive -> archiveConversation()
             R.id.unarchive -> unarchiveConversation()
             R.id.rename_conversation -> renameConversation()
+            R.id.add_conversation_group -> addGroupFromConversation()
             R.id.conversation_details -> launchConversationDetails(threadId)
             R.id.add_number_to_contact -> addNumberToContact()
             R.id.copy_number -> copyNumberToClipboard()
@@ -995,6 +1010,38 @@ class ThreadActivity : SimpleActivity() {
                 }
                 tooltipText = getString(org.fossify.commons.R.string.more_info)
             }
+        }
+    }
+
+    private fun addGroupFromConversation() {
+        val addresses = participants.getAddresses()
+        if (addresses.distinct().size < 2) {
+            return
+        }
+
+        val matchingGroup = config.findGroupByMemberNumbers(addresses)
+        Intent(this, GroupEditorActivity::class.java).apply {
+            if (matchingGroup != null) {
+                putExtra(GROUP_ID, matchingGroup.id)
+            } else {
+                val groupName = conversation?.title?.takeIf { it.isNotBlank() }
+                    ?: participants.getThreadTitle()
+                val members = participants.mapNotNull { contact ->
+                    val phoneNumber = contact.phoneNumbers.firstOrNull()?.normalizedNumber
+                        ?.takeIf { it.isNotBlank() }
+                        ?: return@mapNotNull null
+                    ContactGroupMember(
+                        name = contact.name.takeIf { it.isNotBlank() && it != phoneNumber }
+                            ?: phoneNumber,
+                        phoneNumber = phoneNumber,
+                        photoUri = contact.photoUri
+                    )
+                }.distinctBy { it.phoneNumber }
+
+                putExtra(GROUP_NAME, groupName)
+                putExtra(GROUP_MEMBERS, Gson().toJson(members))
+            }
+            startActivity(this)
         }
     }
 

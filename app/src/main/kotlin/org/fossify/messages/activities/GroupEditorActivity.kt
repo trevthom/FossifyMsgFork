@@ -2,6 +2,8 @@ package org.fossify.messages.activities
 
 import android.os.Bundle
 import android.widget.Toast
+import com.google.gson.Gson
+import com.google.gson.reflect.TypeToken
 import org.fossify.commons.dialogs.ConfirmationDialog
 import org.fossify.commons.extensions.beGone
 import org.fossify.commons.extensions.beVisible
@@ -22,9 +24,12 @@ import org.fossify.messages.adapters.GroupMembersAdapter
 import org.fossify.messages.databinding.ActivityGroupEditorBinding
 import org.fossify.messages.extensions.config
 import org.fossify.messages.helpers.GROUP_ID
+import org.fossify.messages.helpers.GROUP_MEMBERS
+import org.fossify.messages.helpers.GROUP_NAME
 import org.fossify.messages.models.ContactGroup
 import org.fossify.messages.models.ContactGroupMember
 import org.fossify.messages.models.GroupMemberRow
+import org.fossify.messages.models.groupPhoneKey
 
 class GroupEditorActivity : SimpleActivity() {
     private val binding by viewBinding(ActivityGroupEditorBinding::inflate)
@@ -38,7 +43,11 @@ class GroupEditorActivity : SimpleActivity() {
         setupEdgeToEdge(padBottomImeAndSystem = listOf(binding.groupMembersList))
 
         editingGroupId = intent.getLongExtra(GROUP_ID, 0L)
-        val existingGroup = config.contactGroups.firstOrNull { it.id == editingGroupId }
+        val existingGroup = if (editingGroupId != 0L) {
+            config.contactGroups.firstOrNull { it.id == editingGroupId }
+        } else {
+            null
+        }
         if (editingGroupId != 0L && existingGroup == null) {
             toast(org.fossify.commons.R.string.unknown_error_occurred)
             finish()
@@ -47,11 +56,16 @@ class GroupEditorActivity : SimpleActivity() {
 
         title = getString(if (editingGroupId != 0L) R.string.edit_group else R.string.new_group)
         binding.groupEditorToolbar.title = title
-        existingGroup?.let { group ->
-            binding.groupNameInput.setText(group.name)
-            group.members.forEach { member ->
-                selectedMembers[member.phoneNumber] = member
+        if (existingGroup != null) {
+            binding.groupNameInput.setText(existingGroup.name)
+            existingGroup.members.forEach { member ->
+                val key = groupPhoneKey(member.phoneNumber)
+                if (key.isNotEmpty()) {
+                    selectedMembers[key] = member
+                }
             }
+        } else {
+            prefillFromIntent()
         }
 
         binding.groupEditorToolbar.setOnMenuItemClickListener { menuItem ->
@@ -86,6 +100,28 @@ class GroupEditorActivity : SimpleActivity() {
         binding.groupMembersPlaceholder.setTextColor(getProperTextColor())
         binding.groupMembersPlaceholder2.setTextColor(getProperPrimaryColor())
         binding.groupMembersPlaceholder2.underlineText()
+    }
+
+    private fun prefillFromIntent() {
+        val groupName = intent.getStringExtra(GROUP_NAME).orEmpty()
+        if (groupName.isNotEmpty()) {
+            binding.groupNameInput.setText(groupName)
+            binding.groupNameInput.setSelection(groupName.length)
+        }
+
+        val membersJson = intent.getStringExtra(GROUP_MEMBERS) ?: return
+        val members = try {
+            val type = object : TypeToken<List<ContactGroupMember>>() {}.type
+            Gson().fromJson<List<ContactGroupMember>>(membersJson, type)
+        } catch (e: Exception) {
+            null
+        }
+        members.orEmpty().forEach { member ->
+            val key = groupPhoneKey(member.phoneNumber)
+            if (key.isNotEmpty()) {
+                selectedMembers[key] = member
+            }
+        }
     }
 
     private fun checkContactsPermission() {
@@ -132,7 +168,10 @@ class GroupEditorActivity : SimpleActivity() {
 
         // keep saved members that are no longer in the contacts list visible, so they can be removed
         val orphanRows = selectedMembers.values
-            .filter { member -> rows.none { it.phoneNumber == member.phoneNumber } }
+            .filter { member ->
+                val key = groupPhoneKey(member.phoneNumber)
+                rows.none { groupPhoneKey(it.phoneNumber) == key }
+            }
             .map { member ->
                 GroupMemberRow(
                     name = member.name,
@@ -159,7 +198,7 @@ class GroupEditorActivity : SimpleActivity() {
             membersAdapter = GroupMembersAdapter(
                 activity = this,
                 rows = rows,
-                isSelected = { selectedMembers.containsKey(it) },
+                isSelected = { selectedMembers.containsKey(groupPhoneKey(it)) },
                 onToggle = { row, position -> toggleMember(row, position) }
             ).also {
                 binding.groupMembersList.adapter = it
@@ -175,10 +214,11 @@ class GroupEditorActivity : SimpleActivity() {
     }
 
     private fun toggleMember(row: GroupMemberRow, position: Int) {
-        if (selectedMembers.containsKey(row.phoneNumber)) {
-            selectedMembers.remove(row.phoneNumber)
+        val key = groupPhoneKey(row.phoneNumber)
+        if (selectedMembers.containsKey(key)) {
+            selectedMembers.remove(key)
         } else {
-            selectedMembers[row.phoneNumber] = ContactGroupMember(
+            selectedMembers[key] = ContactGroupMember(
                 name = row.name,
                 phoneNumber = row.phoneNumber,
                 photoUri = row.photoUri

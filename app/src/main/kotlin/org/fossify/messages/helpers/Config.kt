@@ -7,6 +7,7 @@ import org.fossify.commons.helpers.BaseConfig
 import org.fossify.messages.extensions.getDefaultKeyboardHeight
 import org.fossify.messages.models.ContactGroup
 import org.fossify.messages.models.Conversation
+import org.fossify.messages.models.groupPhoneKey
 
 class Config(context: Context) : BaseConfig(context) {
     companion object {
@@ -150,5 +151,18 @@ class Config(context: Context) : BaseConfig(context) {
 
     fun deleteGroup(groupId: Long) {
         contactGroups = contactGroups.filterNot { it.id == groupId }
+    }
+
+    fun findGroupByMemberNumbers(numbers: Collection<String>): ContactGroup? {
+        val keys = numbers.map { groupPhoneKey(it) }.filter { it.isNotEmpty() }.toSet()
+        if (keys.size < 2) {
+            return null
+        }
+        return contactGroups.firstOrNull { group ->
+            group.members
+                .map { groupPhoneKey(it.phoneNumber) }
+                .filter { it.isNotEmpty() }
+                .toSet() == keys
+        }
     }
 }
